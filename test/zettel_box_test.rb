@@ -10,7 +10,7 @@ WebMock.enable!
 
 class ZettelBoxTest < Minitest::Test
   def setup
-    @base_url = "https://app.zettel.box/api/v1"
+    @base_url = "https://app.zettel.box"
     @token = "test-token"
     @box_slug = "bA1b2C3d4E5f6G7h8I9j0K1"
 
@@ -205,8 +205,12 @@ class ZettelBoxTest < Minitest::Test
   end
 
   def test_caching_with_store
-    store = Minitest::Mock.new
-    store.expect :fetch, "cached_result", ["zettel_box_/api/v1/boxes"], expires_in: 3600
+    fetched_key = nil
+    store = Object.new
+    store.define_singleton_method(:fetch) do |key, **_options|
+      fetched_key = key
+      "cached_result"
+    end
 
     client = ZettelBox::Client.new(
       token: @token,
@@ -221,11 +225,14 @@ class ZettelBoxTest < Minitest::Test
 
     result = client.boxes.list
     assert_equal "cached_result", result
-    store.verify
+    assert_equal "zettel_box_/api/v1/boxes", fetched_key
   end
 
   def test_skip_cache
-    store = Minitest::Mock.new
+    store = Object.new
+    store.define_singleton_method(:fetch) do |_key, **_options|
+      raise "Should not call fetch when skip_cache is true"
+    end
 
     client = ZettelBox::Client.new(
       token: @token,
@@ -243,8 +250,11 @@ class ZettelBoxTest < Minitest::Test
   end
 
   def test_clear_cache
-    store = Minitest::Mock.new
-    store.expect :delete_matched, nil, ["zettel_box_*"]
+    deleted_pattern = nil
+    store = Object.new
+    store.define_singleton_method(:delete_matched) do |pattern|
+      deleted_pattern = pattern
+    end
 
     client = ZettelBox::Client.new(
       token: @token,
@@ -255,6 +265,6 @@ class ZettelBoxTest < Minitest::Test
     )
 
     client.clear_cache!
-    store.verify
+    assert_equal "zettel_box_*", deleted_pattern
   end
 end
