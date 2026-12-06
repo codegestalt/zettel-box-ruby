@@ -1,39 +1,18 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Interactive console for exploring the zettel.box API.
-# Usage: bin/console
-
 require "bundler/setup"
-require "zettel_box"
-
-# Load credentials from .env.development if present
-env_file = File.expand_path("../.env.development", __dir__)
-if File.exist?(env_file)
-  File.readlines(env_file).each do |line|
-    next if line.strip.empty? || line.start_with?("#")
-    key, value = line.split("=", 2)
-    ENV[key.strip] = value.strip if key && value
-  end
-end
+require_relative "../lib/zettel_box"
 
 ZettelBox::Client.configure do |config|
-  config.token = ENV.fetch("ZETTEL_BOX_API_TOKEN", nil)
-  config.box_slug = ENV.fetch("ZETTEL_BOX_BOX_SLUG", nil)
+  config.base_url = ENV.fetch("ZETTEL_BOX_BASE_URL")
+  config.token = ENV["ZETTEL_BOX_API_TOKEN"]
+  config.box_slug = ENV["ZETTEL_BOX_BOX_SLUG"]
 end
 
 $client = ZettelBox::Client.new
-
-puts "ZettelBox console ready!"
-puts "  Token:  #{$client.configuration.token[0..4]}..."
-puts "  Box:    #{$client.configuration.box_slug}"
-puts "  URL:    #{$client.configuration.base_url}"
-puts
-puts "Use $client to interact with the API:"
-puts "  $client.boxes.list"
-puts "  $client.zettels.list(limit: 5)"
-puts "  $client.search.zettels(q: \"hello\")"
-puts
-
+puts "ZettelBox console ready for #{$client.configuration.base_url}"
+puts 'Use $client.boxes.list or $client.zettels.each.take(3).to_a'
+puts 'Inspecting configuration redacts credentials. Avoid displaying secret response values.'
 require "irb"
 IRB.start

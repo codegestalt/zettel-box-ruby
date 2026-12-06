@@ -1,0 +1,7 @@
+{
+  "boxes": {"boxes": [{"slug": "bExample", "name": "Example", "available": true}, {"slug": "bOffline", "name": null, "available": false}], "next_after": null},
+  "box": {"box": {"slug": "bExample", "name": "Example", "available": true}},
+  "zettels": {"zettels": [{"slug": "zExample", "title": "Example", "snapshot_uid": "00000000-0000-0000-0000-000000000001", "lock_version": 0}], "next_after": null},
+  "zettel": {"zettel": {"slug": "zExample", "box_slug": "bExample", "title": "Example", "content": "# Markdown\n\n<script>literal()</script>\n", "snapshot_uid": "00000000-0000-0000-0000-000000000001", "lock_version": 0, "archived_at": null, "metadata": {"tags": ["example"], "custom": {"enabled": true, "weight": 2.5, "nothing": null}}, "format_version": 1}},
+  "identity": {"protocol": "zettel-box/remote-identity", "version": 1, "installation_uid": "00000000-0000-0000-0000-000000000001", "actor": {"uid": "00000000-0000-0000-0000-000000000002", "kind": "human"}, "credential": {"scope": "user", "read_only": true}}
+}

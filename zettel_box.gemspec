@@ -3,13 +3,13 @@
 require_relative "lib/zettel_box/version"
 
 Gem::Specification.new do |spec|
-  spec.name = "zettel_box"
+  spec.name = "zettel-box-ruby"
   spec.version = ZettelBox::VERSION
   spec.authors = ["Rodrigo Haenggi"]
   spec.email = ["rodrigo@witer.ch"]
 
   spec.summary = "Ruby client for the zettel.box API"
-  spec.description = "A gem-ready HTTP client for interacting with the zettel.box REST API."
+  spec.description = "A small, Rails-independent wrapper for the current Zettel.Box /api/v1 HTTP API."
   spec.homepage = "https://github.com/codegestalt/zettel-box-ruby"
   spec.license = "MIT"
 
@@ -18,9 +18,11 @@ Gem::Specification.new do |spec|
   spec.metadata["homepage_uri"] = spec.homepage
   spec.metadata["source_code_uri"] = spec.homepage
 
-  spec.files = Dir.glob("lib/**/*") + %w[README.md LICENSE.txt]
+  spec.files = Dir.glob("lib/**/*.rb") + Dir.glob("docs/*.md") + %w[README.md LICENSE.txt bin/test_connection script/verify_current_api.rb]
   spec.require_paths = ["lib"]
 
-  spec.add_dependency "httparty", "~> 0.20"
-  spec.add_dependency "json", "~> 2.0"
+  spec.add_dependency "net-http", ">= 0.1", "< 1"
+  spec.add_dependency "json", ">= 2.5", "< 4"
+  spec.add_dependency "base64", ">= 0.1", "< 1"
+  spec.add_dependency "securerandom", ">= 0.1", "< 1"
 end

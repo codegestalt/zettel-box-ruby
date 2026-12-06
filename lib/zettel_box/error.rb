@@ -1,17 +1,45 @@
-module ZettelBox
-  class Error < StandardError; end
-  class AuthenticationError < Error; end
-  class ReadOnlyError < Error; end
-  class PermissionError < Error; end
-  class NotFoundError < Error; end
-  class ValidationError < Error
-    attr_reader :errors
+# frozen_string_literal: true
 
-    def initialize(message = nil, errors = {})
+module ZettelBox
+  class Error < StandardError
+    attr_reader :status, :code, :retry_after, :details
+
+    def initialize(message = nil, status: nil, code: nil, retry_after: nil, details: nil)
+      @status, @code, @retry_after, @details = status, code, retry_after, details
       super(message)
-      @errors = errors
+    end
+
+    # Older callers can still read supplied validation details. No hash is invented.
+    alias errors details
+  end
+
+  class ConfigurationError < Error; end
+  class ProtocolError < Error; end
+  class UnsupportedOperationError < Error; end
+  class TransportError < Error
+    def initialize(message, retryable: false)
+      @retryable = retryable
+      super(message)
+    end
+
+    def retryable?
+      @retryable
     end
   end
-  class ParameterMissingError < Error; end
+
+  class BadRequestError < Error; end
+  class AuthenticationError < Error; end
+  class PermissionError < Error; end
+  class NotFoundError < Error; end
+  class ConflictError < Error; end
+  class AuthorizationExpiredError < Error; end
+  class PayloadTooLargeError < Error; end
+  class ValidationError < Error; end
+  class RateLimitError < Error; end
   class ServerError < Error; end
+  class RedirectError < Error; end
+
+  # Source compatibility only: current endpoints do not expose these distinctions.
+  class ReadOnlyError < PermissionError; end
+  class ParameterMissingError < ValidationError; end
 end

@@ -1,82 +1,31 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Test connection script for the zettel.box API.
-# Loads credentials from .env.development and performs a live API call.
-# Usage: bin/test_connection
-
 require "bundler/setup"
-require "zettel_box"
-
-env_file = File.expand_path("../.env.development", __dir__)
-unless File.exist?(env_file)
-  puts "❌ .env.development not found at #{env_file}"
-  exit 1
-end
-
-File.readlines(env_file).each do |line|
-  next if line.strip.empty? || line.start_with?("#")
-  key, value = line.split("=", 2)
-  ENV[key.strip] = value.strip if key && value
-end
-
-token = ENV.fetch("ZETTEL_BOX_API_TOKEN", nil)
-box_slug = ENV.fetch("ZETTEL_BOX_BOX_SLUG", nil)
-
-unless token && box_slug
-  puts "❌ Missing ZETTEL_BOX_API_TOKEN or ZETTEL_BOX_BOX_SLUG in .env.development"
-  exit 1
-end
-
-puts "🔄 Connecting to zettel.box API..."
-puts "   Box: #{box_slug}"
-
-client = ZettelBox::Client.new(token: token, box_slug: box_slug)
+require_relative "../lib/zettel_box"
 
 begin
-  # Test 1: Fetch box info
-  puts "\n📦 Fetching box info..."
-  box = client.boxes.find(slug: box_slug)
-  puts "   ✅ Box found: #{box["name"]}"
-  puts "      Slug:  #{box["slug"]}"
-  puts "      Zettels: #{box["zettel_count"]}"
-rescue ZettelBox::AuthenticationError => e
-  puts "   ❌ Authentication failed: #{e.message}"
-  exit 1
-rescue ZettelBox::NotFoundError => e
-  puts "   ❌ Box not found: #{e.message}"
-  exit 1
-rescue ZettelBox::Error => e
-  puts "   ❌ API error: #{e.message}"
-  exit 1
-end
-
-begin
-  # Test 2: List a few zettels
-  puts "\n📄 Fetching zettels (limit: 3)..."
-  result = client.zettels.list(limit: 3)
-  zettels = result["zettels"] || []
-
-  if zettels.empty?
-    puts "   ℹ️  No zettels found in this box."
+  client = ZettelBox::Client.new(
+    base_url: ENV.fetch("ZETTEL_BOX_BASE_URL"),
+    token: ENV.fetch("ZETTEL_BOX_API_TOKEN"),
+    box_slug: ENV.fetch("ZETTEL_BOX_BOX_SLUG")
+  )
+  box = client.boxes.find(slug: client.configuration.box_slug).fetch("box")
+  raise ZettelBox::ProtocolError, "The configured Box is unavailable" unless box.fetch("available")
+  puts "Box: #{box.fetch('name')} (#{box.fetch('slug')})"
+  rows = client.zettels.each.take(3).to_a
+  rows.each { |row| puts "#{row.fetch('slug')}: #{row.fetch('title')}" }
+  if rows.empty?
+    puts "The Box contains no visible Zettels."
   else
-    zettels.each do |zettel|
-      puts "   ✅ #{zettel["slug"]} — #{zettel["title"]}"
-    end
+    client.zettels.find(slug: rows.first.fetch("slug")).fetch("zettel")
+    puts "First Zettel detail loaded."
   end
-rescue ZettelBox::Error => e
-  puts "   ❌ Failed to list zettels: #{e.message}"
+  puts "Required read checks passed."
+rescue KeyError
+  warn "Set ZETTEL_BOX_BASE_URL, ZETTEL_BOX_API_TOKEN and ZETTEL_BOX_BOX_SLUG explicitly."
+  exit 1
+rescue ZettelBox::Error, ArgumentError => error
+  warn "Connection check failed: #{error.class}#{error.respond_to?(:status) && error.status ? " (HTTP #{error.status})" : ''}."
   exit 1
 end
-
-begin
-  # Test 3: Search
-  puts "\n🔍 Testing search..."
-  search_result = client.search.zettels(q: "test", limit: 1)
-  search_zettels = search_result["zettels"] || []
-  puts "   ✅ Search returned #{search_zettels.length} result(s)"
-rescue ZettelBox::Error => e
-  puts "   ❌ Search failed: #{e.message}"
-end
-
-puts "\n🎉 All connection tests passed!"

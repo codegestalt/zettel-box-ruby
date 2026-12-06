@@ -1,32 +1,47 @@
+# frozen_string_literal: true
+
 module ZettelBox
   class Client
+    UNSET = Object.new.freeze
+    private_constant :UNSET
     attr_reader :configuration
 
-    def initialize(token: nil, box_slug: nil, base_url: nil, cache_store: nil, cache_ttl: nil, timeout: nil, retries: nil)
-      @configuration = Configuration.new
-      @configuration.token = token || self.class.configuration.token
-      @configuration.box_slug = box_slug || self.class.configuration.box_slug
-      @configuration.base_url = base_url || self.class.configuration.base_url
-      @configuration.cache_store = cache_store || self.class.configuration.cache_store
-      @configuration.cache_ttl = cache_ttl || self.class.configuration.cache_ttl
-      @configuration.timeout = timeout || self.class.configuration.timeout
-      @configuration.retries = retries || self.class.configuration.retries
+    def initialize(base_url: UNSET, token: UNSET, box_slug: UNSET, timeout: UNSET, retries: UNSET)
+      values = { base_url: base_url, token: token, box_slug: box_slug, timeout: timeout, retries: retries }
+      @configuration = self.class.configuration.snapshot(values.reject { |_, value| value.equal?(UNSET) })
+      @connection = Connection.new(@configuration)
+    end
+
+    def identity
+      Protocol.validate(:identity, @connection.get("/me/identity"))
     end
 
     def zettels
-      @zettels ||= Resources::Zettels.new(connection, cache, configuration)
+      @zettels ||= Resources::Zettels.new(@connection, configuration)
     end
 
     def boxes
-      @boxes ||= Resources::Boxes.new(connection, cache, configuration)
+      @boxes ||= Resources::Boxes.new(@connection, configuration)
+    end
+
+    def attachments
+      @attachments ||= Resources::Attachments.new(@connection, configuration)
+    end
+
+    def authorizations
+      @authorizations ||= Resources::Authorizations.new(@connection, configuration)
     end
 
     def search
-      @search ||= Resources::Search.new(connection, cache, configuration)
+      @search ||= Resources::Search.new(@connection, configuration)
     end
 
     def clear_cache!
-      cache.delete_matched("zettel_box_*")
+      raise UnsupportedOperationError, "Authenticated API responses are not cached; remove clear_cache! and cache configuration"
+    end
+
+    def inspect
+      "#<#{self.class} #{configuration.inspect}>"
     end
 
     class << self
@@ -39,16 +54,6 @@ module ZettelBox
       def configure
         yield(configuration)
       end
-    end
-
-    private
-
-    def connection
-      @connection ||= Connection.new(configuration)
-    end
-
-    def cache
-      @cache ||= Cache.new(configuration.cache_store, configuration.cache_ttl)
     end
   end
 end

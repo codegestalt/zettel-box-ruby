@@ -1,260 +1,415 @@
-# ZettelBox Ruby Client
+# zettel-box-ruby
 
-A Ruby client for the [zettel.box](https://zettel.box) REST API.
+A small Ruby wrapper for the Zettel.Box HTTP API under `/api/v1`, independent of
+Rails. Package name: **`zettel-box-ruby`**. Require path: `zettel_box`. Namespace:
+`ZettelBox`. Ruby 3.0 or newer.
 
-## Installation
+Version 0.2.0 is a breaking contract update. See [migration notes](docs/migration-0.2.md).
+The implemented API was checked against server `ca5191af` (`v1.1.2`); see the
+[endpoint inventory and verification record](docs/verification.md).
 
-Add this line to your application's Gemfile:
+## Installation and Node selection
 
 ```ruby
-gem "zettel_box"
+gem "zettel-box-ruby", "~> 0.2.0"
 ```
 
-And then execute:
-
-```bash
-bundle install
-```
-
-## Configuration
-
-### Basic usage
+Until this version is published, use a local checkout with
+`gem "zettel-box-ruby", path: "/path/to/zettel-box-ruby"`, or install the built
+`zettel-box-ruby-0.2.0.gem`. Then:
 
 ```ruby
 require "zettel_box"
 
 client = ZettelBox::Client.new(
-  token: "your_api_token",
-  box_slug: "bA1b2C3d4E5f6G7h8I9j0K1"
+  base_url: ENV.fetch("ZETTEL_BOX_BASE_URL"),
+  token: ENV.fetch("ZETTEL_BOX_API_TOKEN"),
+  box_slug: ENV.fetch("ZETTEL_BOX_BOX_SLUG")
 )
-
-# List all zettels in a box
-client.zettels.list
-
-# Filter by type and visibility
-client.zettels.list(type: "article", public: "true")
-
-# Find a single zettel
-client.zettels.find(slug: "zA1b2C3...")
-
-# Search across boxes
-client.search.zettels(q: "quantum biology", limit: 10)
-
-# Box operations
-client.boxes.list
-client.boxes.find(slug: "bA1b2C3...")
 ```
 
-### Global configuration
+Choose the address of your Node explicitly. Both `https://notes.example.test`
+and `https://notes.example.test/api/v1/` produce exactly one `/api/v1` prefix.
+There is no default hosted address. Remote Nodes require HTTPS with certificate
+verification. HTTP is allowed only for `localhost`, `127.0.0.1`, and
+`zettel-box.localhost`; the last host is admitted by the server only in development.
+User information, query strings, fragments and other URL paths are rejected.
+Redirects are never followed, including same-origin redirects to login.
+
+Issue a current `zb_api_…` credential at the selected Node's `/api-credentials`
+browser page after the required identity verification. Use the appropriate
+agent approval/issuance flow for an agent, or the proof-key browser authorization
+flow below for a client. Credentials have `zb_api_` followed by 43 URL-safe
+characters. Human, Box-scoped and agent credentials can perform their authorized
+content actions. The wrapper sends `Authorization: Bearer …`; the server also
+still accepts the older `Token` scheme. Browser cookies and query tokens are not
+API authentication.
+
+Global defaults apply to **subsequent** clients:
 
 ```ruby
 ZettelBox::Client.configure do |config|
-  config.token = "your_api_token"
-  config.box_slug = "bA1b2C3d4E5f6G7h8I9j0K1"
-  config.base_url = "https://app.zettel.box/api/v1"
+  config.base_url = ENV.fetch("ZETTEL_BOX_BASE_URL")
+  config.token = ENV["ZETTEL_BOX_API_TOKEN"]
+  config.box_slug = ENV["ZETTEL_BOX_BOX_SLUG"]
   config.timeout = 30
-  config.retries = 3
+  config.retries = 0
 end
 
-# All subsequent clients use the global configuration
-client = ZettelBox::Client.new
+client = ZettelBox::Client.new(timeout: 20, retries: 1)
+pre_auth_client = ZettelBox::Client.new(token: nil) # Explicit nil overrides a global token.
 ```
 
-## Error handling
+Each client captures an immutable configuration, including copies of string
+values. Changing global defaults cannot change an existing client's origin or
+credential. Construction makes no request. `token` and `box_slug` are optional
+at construction; authenticated operations require a nonblank token, and
+Box-scoped operations require a per-call or default Box slug. Object inspection
+redacts the credential. Do not log secret response hashes or request inputs.
 
-The client raises specific exceptions for different HTTP status codes:
+## Reads and pagination
 
-| Exception | HTTP Status | Description |
-|-----------|-------------|-------------|
-| `ZettelBox::AuthenticationError` | 401 | Invalid or missing API token |
-| `ZettelBox::ReadOnlyError` | 403 (`read_only`) | Token has read-only access |
-| `ZettelBox::PermissionError` | 403 | Insufficient permissions |
-| `ZettelBox::NotFoundError` | 404 | Resource not found |
-| `ZettelBox::ValidationError` | 422 | Validation failed (includes `.errors` hash) |
-| `ZettelBox::ParameterMissingError` | 422 (`parameter_missing`) | Required parameter missing |
-| `ZettelBox::ServerError` | 5xx | Server-side error |
+All JSON methods return the server's parsed envelope with **string keys** and
+preserve additional fields:
+
+```ruby
+page = client.boxes.list                         # One page, at most 30 rows currently.
+next_page = client.boxes.list(after: page.fetch("next_after")) if page["next_after"]
+box = client.boxes.find(slug: "bExample").fetch("box")
+document = client.zettels.find(slug: "zExample").fetch("zettel")
+
+client.zettels.list(after: nil)
+client.zettels.find(box_slug: "bOther", slug: "zOther") # Per-call override.
+client.zettels.each.take(3).to_a                      # Limits local consumption.
+client.boxes.each { |summary| puts summary.fetch("slug") }
+client.zettels.each { |summary| puts summary.fetch("title") }
+```
+
+`list` returns one page; pass `next_after` back as `after`. Both `each` methods
+return a lazy Enumerator without a block and yield rows with a block. They stop
+only at a null cursor, continuing through empty intermediate pages. They follow
+the same collection route, reject malformed/repeated/backwards cursors, and
+enforce 1,000-page and 100,000-item budgets. A later-page error propagates after
+any rows already yielded; traversal is never restarted automatically. If
+`next_after` is null, do not pass it back to request another page.
+
+Box summaries contain `slug`, `name`, `available`. An unavailable but authorized
+Box can have `name: nil` and `available: false`; retain that handle without
+assuming its content loaded. Counts, descriptions, ownership and permissions
+are absent from the Box envelope. Zettel list rows contain `slug`, `title`,
+`snapshot_uid`, `lock_version`. Details are wrapped:
+
+```json
+{
+  "zettel": {
+    "slug": "zExample", "box_slug": "bExample", "title": "Example",
+    "content": "# Markdown\n", "metadata": {"tags": ["example"]},
+    "snapshot_uid": "00000000-0000-0000-0000-000000000001",
+    "lock_version": 0, "archived_at": null, "format_version": 1
+  }
+}
+```
+
+`content` is ordinary Markdown. The gem does not parse frontmatter, synthesize
+YAML, or render HTML. Metadata is JSON data with string keys, without reserved
+top-level `zettel_box` or `_zettel_box` keys. Writes replace metadata entirely.
+The gem sends authored strings unchanged; the server normalizes CRLF/CR to LF
+and performs authoritative content and permission validation.
+
+`client.identity` explicitly fetches the unwrapped `zettel-box/remote-identity`
+version 1 document: `installation_uid`, human `actor` and user-scope `credential`
+with boolean `read_only`. This requires a broad human credential. A scoped or
+agent token can return 403/`identity_scope` while retaining useful content access.
+No client probes identity automatically.
+
+## Creation and full document saves
+
+Creation requires a caller-supplied lowercase operation UUID:
+
+```ruby
+require "securerandom"
+created = client.zettels.create(
+  title: "New Zettel", content: "# Hello\n", metadata: {"tags" => ["example"]},
+  operation_uid: SecureRandom.uuid
+).fetch("result")
+# content defaults to "", metadata to {}, format_version to integer 1.
+```
+
+Updates require the **complete** `title`, `content` and `metadata`, an operation
+UUID, an integer expected lock version, and a caller-held editing lease. Retain
+the fields you are not editing. The gem performs no implicit read/merge/save.
+
+This full example releases its lease on success or failure and keeps cleanup
+errors from masking a write/conflict error:
+
+```ruby
+require "securerandom"
+require "zettel_box"
+
+client = ZettelBox::Client.new(
+  base_url: ENV.fetch("ZETTEL_BOX_BASE_URL"),
+  token: ENV.fetch("ZETTEL_BOX_API_TOKEN"),
+  box_slug: ENV.fetch("ZETTEL_BOX_BOX_SLUG")
+)
+
+slug = "zExample"
+lease = client.zettels.acquire_lease(slug: slug).fetch("result")
+save_inputs = nil
+begin
+  document = client.zettels.find(slug: slug).fetch("zettel")
+  save_inputs = {
+    slug: slug,
+    title: "Updated title",
+    content: document.fetch("content"),
+    metadata: document.fetch("metadata"),
+    format_version: document.fetch("format_version"),
+    expected_lock_version: document.fetch("lock_version"),
+    lease_token: lease.fetch("token"),
+    generation: lease.fetch("generation"),
+    operation_uid: SecureRandom.uuid
+  }
+  saved = client.zettels.update(**save_inputs).fetch("result")
+  # Keep saved["lock_version"] for the next distinct operation.
+rescue ZettelBox::ConflictError
+  # Keep your draft/save_inputs privately. Resolve the reported conflict explicitly;
+  # do not overwrite it, force-release a lease or retry against a freshly read version.
+  raise
+rescue ZettelBox::TransportError
+  # The save may have committed. Keep this exact operation/input set privately.
+  # A deliberate retry uses client.zettels.update(**save_inputs), unchanged.
+  raise
+ensure
+  original_error = $!
+  begin
+    client.zettels.release_lease(
+      slug: slug, lease_token: lease.fetch("token"), generation: lease.fetch("generation")
+    )
+  rescue StandardError
+    warn "Lease cleanup failed; the lease will expire."
+    raise unless original_error
+  end
+end
+```
+
+Keep drafts, operation inputs and editing secrets privately; this wrapper does
+not persist them. After an uncertain result, deliberately retry the **same logical
+mutation with the same UUID and original inputs**, including the original expected
+version. An accepted operation replays its receipt; a changed payload using the
+same UUID conflicts. Cleanup might already have released the lease: an accepted
+operation can still replay its receipt; an unaccepted save may instead conflict
+and needs explicit resolution. A `ServerError` or malformed successful receipt
+can also leave a write outcome uncertain. No POST/DELETE is retried automatically.
+
+Writes return receipts, not documents:
+
+```json
+{"result":{"status":"saved","snapshot_uid":"00000000-0000-0000-0000-000000000002","lock_version":1,"zettel_slug":"zExample"}}
+```
+
+Statuses currently include `created`, `saved`, `restored`, `noop`. Use the
+returned version for the next distinct operation; a noop or replay need not
+increment it. Internal numeric Recording IDs are not part of the protocol.
+
+## Snapshot restoration and archiving
+
+Place restoration inside the lease/cleanup pattern above, using a current lease
+and a known snapshot UUID:
+
+```ruby
+client.zettels.restore_snapshot(
+  slug: "zExample", snapshot_uid: known_snapshot_uid,
+  operation_uid: SecureRandom.uuid, expected_lock_version: current_version,
+  lease_token: lease.fetch("token"), generation: lease.fetch("generation")
+)
+# restore is an alias with exactly the same required inputs.
+```
+
+After releasing any editing lease, archive/unarchive with the latest successful
+receipt's version:
+
+```ruby
+archived = client.zettels.archive(
+  slug: "zExample", operation_uid: SecureRandom.uuid, expected_lock_version: current_version
+).fetch("result")
+client.zettels.unarchive(
+  slug: "zExample", operation_uid: SecureRandom.uuid,
+  expected_lock_version: archived.fetch("lock_version")
+)
+```
+
+Restoration creates a revision from a known snapshot UUID. It is not trash
+recovery, and there is no API snapshot-history listing. Archive retains readable
+content and sets `archived_at`; unarchive explicitly before editing. Archive
+transitions acquire a temporary server lease: any live editor, including your
+own existing lease, can block them. The gem never releases it implicitly.
+Archive versions can change without a new content snapshot.
+
+## Editing leases
+
+```ruby
+lease = client.zettels.acquire_lease(slug: "zExample").fetch("result")
+client.zettels.renew_lease(slug: "zExample", lease_token: lease.fetch("token"), generation: lease.fetch("generation"))
+client.zettels.release_lease(slug: "zExample", lease_token: lease.fetch("token"), generation: lease.fetch("generation"))
+# Explicit recovery only, requiring its own server capability:
+client.zettels.force_release_lease(slug: "zExample", reason: "Recover abandoned editor")
+```
+
+Acquisition returns `result` with `token`, positive integer `generation` and
+epoch `expires_at`, currently 120 seconds ahead. Renewal returns generation and
+expiry without reissuing the secret; release/forced release return generation.
+The Ruby `lease_token:` keyword maps to JSON `token`, distinct from the bearer
+credential. Versions/generations are never coerced from strings. A lease grants
+no permission and a second acquisition conflicts even for the same contributor.
+Manage its lifetime explicitly; there are no background renewal threads. Forced
+release needs a nonblank reason of at most 1,000 characters and is never a fallback.
+
+## Attachments
+
+```ruby
+require "digest"
+require "securerandom"
+
+operation_uid = SecureRandom.uuid
+uploaded = File.open("example.pdf", "rb") do |io|
+  client.attachments.upload(
+    slug: "zExample", io: io, filename: "example.pdf",
+    sha256: Digest::SHA256.file("example.pdf").hexdigest, operation_uid: operation_uid
+  )
+end
+portable_path = uploaded.fetch("path")
+# Explicitly add "[File](#{portable_path})" to a later full document save to adopt it.
+attachment_uid = portable_path.split("/")[1]
+bytes = client.attachments.download(slug: "zExample", attachment_uid: attachment_uid)
+```
+
+Uploads use a real multipart file part and return an unwrapped `path` and
+`content_type`. The lowercase SHA-256 must match the actual uploaded bytes; the
+server enforces its current 25 MiB limit and detects the content type. Uploading
+does not save or rewrite the Zettel. Keep the file stable while computing its
+checksum and uploading it. The IO is read from its current position and is never
+closed by the wrapper. For a deliberate retry, rewind/reopen it and reuse the
+same bytes, filename, checksum and operation UUID. Downloads return a binary
+String, including empty files; they never parse JSON or choose a local destination.
+The portable path is not a public URL. There is no attachment index/delete API.
+
+## Client authorization without a credential
+
+```ruby
+require "base64"
+require "digest"
+require "securerandom"
+
+pre_auth = ZettelBox::Client.new(base_url: ENV.fetch("ZETTEL_BOX_BASE_URL"), token: nil)
+verifier = SecureRandom.urlsafe_base64(32)
+challenge = Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false)
+authorization = pre_auth.authorizations.start(device_name: "My Ruby script", challenge: challenge, read_only: true)
+id = authorization.fetch("id")
+# A human separately visits "#{pre_auth.configuration.base_url}/auth/cli/#{id}"
+# in their verified browser. No browser is launched or approved by the gem.
+state = pre_auth.authorizations.status(id: id).fetch("status") # One request; no polling loop.
+if state == "granted"
+  issued = pre_auth.authorizations.exchange(id: id, verifier: verifier)
+  authenticated = ZettelBox::Client.new(
+    base_url: pre_auth.configuration.base_url, token: issued.fetch("token")
+  )
+end
+```
+
+`start` defaults to the real JSON boolean `true` for `read_only`; only booleans
+are accepted. Requests currently expire after five minutes. Status is `pending`,
+`granted`, `denied` or `consumed`. All three pre-auth calls omit Authorization,
+even when the client has a token. Exchange is one-time and is never automatically
+retried, including after a timeout. The gem returns the issued token and boolean
+cap without changing an existing client, storing a token, bypassing identity
+verification or polling. Keep the verifier and challenge out of logs.
+
+## Errors and retries
+
+Remote errors inherit `ZettelBox::Error` and expose integer `status`, optional
+server `code`, safe `message`, optional raw `retry_after` and supplied `details`.
+No details hash is invented; `errors` remains a compatibility alias for `details`.
+
+| HTTP status | Exception |
+| --- | --- |
+| 400 | `BadRequestError` |
+| 401 | `AuthenticationError` |
+| 403 | `PermissionError` |
+| 404 | `NotFoundError` |
+| 409 | `ConflictError` |
+| 410 | `AuthorizationExpiredError` |
+| 413 | `PayloadTooLargeError` |
+| 422 | `ValidationError` |
+| 429 | `RateLimitError` |
+| 5xx | `ServerError` |
+| 3xx | `RedirectError`, without following Location |
+| Other non-success | `Error`, preserving status/code |
 
 ```ruby
 begin
-  client.zettels.find(slug: "unknown")
-rescue ZettelBox::NotFoundError
-  # handle not found
+  client.zettels.find(slug: "zExample")
+rescue ZettelBox::NotFoundError => error
+  # Missing content, concealed scope/read-only denial or rejected origin: indistinguishable.
+rescue ZettelBox::RateLimitError => error
+  # error.retry_after may be nil; wait deliberately before another request.
 end
 ```
 
-## Caching
+400 commonly carries `invalid_request`; 409 retains codes such as `stale_version`,
+`stale_lease`, `locked`, `operation_conflict`, `archived`, `stale_generation`.
+410 alone does not distinguish expired/unavailable/consumed authorization.
+503 can indicate unavailable storage/infrastructure. Empty, string and non-JSON
+error bodies retain their HTTP status and never echo arbitrary HTML.
+`ReadOnlyError` and `ParameterMissingError` constants remain for source
+compatibility but current endpoints do not produce those old distinctions.
 
-The client supports pluggable caching via any object that responds to `fetch(key, expires_in:, &block)` and `delete_matched(pattern)`.
+Local `ConfigurationError`, `UnsupportedOperationError`, `ProtocolError` and
+`TransportError` have no HTTP status. Invalid identifiers/arguments raise local
+`ArgumentError`. Successful malformed JSON/envelopes raise `ProtocolError`.
+Network, timeout and TLS failures raise `TransportError`, never authentication
+errors. There is no response cache, shared store or stale-content fallback.
 
-### Ruby on Rails with Redis
+The default timeout is 30 seconds for opening, reading and writing. `retries`
+defaults to **zero** and is the nonnegative maximum number of **additional GET
+attempts per individual page/download/status call**. Only transient transport
+failures and HTTP 429/502/503/504 qualify. Certificate/TLS failures, other status
+codes and malformed successful responses are not retried. Net::HTTP's implicit
+retries are disabled. Backoff starts at 0.25 seconds and is capped at 5 seconds.
+A valid Retry-After delta/date is respected within 5 seconds; a longer requested
+wait returns the HTTP error immediately, allowing the caller to schedule it.
+No POST or DELETE is automatically retried.
 
-The easiest way to add caching in a Rails application is with the Redis cache store.
+The current server admits 120 requests per minute per client IP in each shared
+read, shared write and attachment scope, with a separate 30/minute pre-auth
+scope. Retry-After is optional. Consume only needed pages and avoid aggressive
+polling.
 
-**1. Add Redis to your Gemfile:**
+## Supported surface and development
 
-```ruby
-gem "redis", "~> 5.0"
+The complete route mapping is in [verification.md](docs/verification.md).
+Box administration/writes, Zettel deletion/trash recovery, search, history
+listing, public sharing, Notes, comments and tasks are outside this API. Old
+Box write methods, `zettels.delete`, `search.zettels` and `clear_cache!` fail
+locally with `UnsupportedOperationError` and send no request. Unsupported list
+filters, cache keywords and old Markdown/YAML write keywords raise argument errors.
+
+```sh
+bundle install
+bundle exec rake                # Default unit suite; all real networking disabled.
+bundle exec rake build          # pkg/zettel-box-ruby-0.2.0.gem
+bundle exec ruby bin/test_connection # Opt-in read-only check using the three explicit env vars.
 ```
 
-**2. Configure `config.cache_store`:**
+CI tests Ruby 3.0.7 with Bundler 2.5.23/Minitest 5.26.0 and Ruby 4.0.10 with
+Bundler 4.1.0/Minitest 5.27.0. Minitest's Ruby requirements prevent one version
+from covering both. `bundle install` re-resolves that development dependency and
+any incompatible bundled-gem versions when switching Ruby; do not freeze the
+development lockfile across those environments. `public_suffix` is limited to
+6.x because 7.x requires Ruby 3.2. Runtime dependency resolution remains available
+to Ruby 3.0 consumers.
 
-```ruby
-# config/environments/development.rb
-config.cache_store = :redis_cache_store, {
-  url: "redis://localhost:6379/1",
-  expires_in: 5.minutes
-}
-
-# config/environments/production.rb
-config.cache_store = :redis_cache_store, {
-  url: ENV["REDIS_URL"],
-  expires_in: 1.hour
-}
-```
-
-**3. Wire the client to `Rails.cache` in an initializer:**
-
-```ruby
-# config/initializers/zettel_box.rb
-require "zettel_box"
-
-ZettelBox::Client.configure do |config|
-  config.token = Rails.application.credentials.dig(:zettel_box, :api_key)
-  config.box_slug = Rails.application.credentials.dig(:zettel_box, :box_slug)
-  config.base_url = Rails.application.credentials.dig(:zettel_box, :api_url)
-  config.cache_store = Rails.cache
-  config.cache_ttl = Rails.env.development? ? 5.minutes : 1.hour
-end
-```
-
-**4. Use the client in your models or controllers:**
-
-```ruby
-class Article
-  def self.all
-    client.zettels.list(type: "article", public: "true")
-  end
-
-  def self.find(slug)
-    client.zettels.find(slug: slug)
-  end
-
-  private
-
-  def self.client
-    @client ||= ZettelBox::Client.new(
-      skip_cache: Rails.env.development?
-    )
-  end
-end
-```
-
-### Ruby on Rails with Solid Cache
-
-Rails 8 ships with [Solid Cache](https://github.com/rails/solid_cache), a database-backed cache that does not require Redis.
-
-**1. Add Solid Cache to your Gemfile:**
-
-```ruby
-gem "solid_cache"
-```
-
-**2. Run the install generator:**
-
-```bash
-bin/rails solid_cache:install
-```
-
-**3. Configure the cache store:**
-
-```ruby
-# config/environments/production.rb
-config.cache_store = :solid_cache_store
-```
-
-**4. Wire the client as shown above.**
-
-> **Note:** Solid Cache does not implement `delete_matched` by default. If you rely on `client.clear_cache!`, you may need to use Redis or implement a custom cache wrapper.
-
-### Skip cache
-
-All read methods accept a `skip_cache: true` option to bypass the cache for a single request:
-
-```ruby
-client.zettels.list(skip_cache: true)
-client.zettels.find(slug: "z1", skip_cache: true)
-client.boxes.list(skip_cache: true)
-```
-
-### Clear cache
-
-Invalidate all cached entries with the `clear_cache!` method:
-
-```ruby
-client.clear_cache!
-```
-
-## API Resources
-
-### Zettels
-
-```ruby
-# List zettels
-client.zettels.list                               # all
-client.zettels.list(type: "article")              # filter by type
-client.zettels.list(public: "true")               # filter by visibility
-client.zettels.list(q: "quantum", limit: 10)      # search within box
-
-# Find a zettel
-client.zettels.find(slug: "zA1b2C3...")
-
-# Create a zettel
-client.zettels.create(title: "My Zettel", content_markdown: "# Hello")
-
-# Update a zettel
-client.zettels.update(slug: "zA1b2C3...", title: "Updated Title")
-
-# Delete a zettel
-client.zettels.delete(slug: "zA1b2C3...")
-
-# Restore a soft-deleted zettel
-client.zettels.restore(slug: "zA1b2C3...")
-```
-
-### Boxes
-
-```ruby
-# List boxes
-client.boxes.list
-
-# Find a box
-client.boxes.find(slug: "bA1b2C3...")
-
-# Create a box
-client.boxes.create(name: "My Box", description: "A description")
-
-# Update a box
-client.boxes.update(slug: "bA1b2C3...", name: "New Name")
-
-# Delete a box
-client.boxes.delete(slug: "bA1b2C3...")
-```
-
-### Search
-
-```ruby
-# Search zettels across all accessible boxes
-client.search.zettels(q: "grounding", limit: 5)
-```
-
-## Development
-
-Run the test suite:
-
-```bash
-bundle exec rake test
-```
+Rodrigo runs the [disposable HTTP acceptance runner](docs/acceptance.md) and the
+Rails system tests. Unit stubs do not establish live server compatibility.
 
 ## License
 
-The gem is available as open source under the terms of the [MIT License](LICENSE.txt).
+[MIT](LICENSE.txt).
