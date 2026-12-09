@@ -1,4 +1,4 @@
-# Disposable HTTP acceptance (Rodrigo)
+# Disposable HTTP acceptance
 
 `script/verify_current_api.rb` uses this checkout's gem in a separate Ruby process
 against an already running disposable Node. Agents do not run it or the server's
@@ -45,7 +45,7 @@ classes, database or filesystem are used by the runner.
 | `ZETTEL_BOX_SERVER_REVISION` | Full verified server source commit |
 | `ZETTEL_BOX_SERVER_CONTRACT_SHA256` | Verified working-tree fingerprint from `script/server_contract.rb` |
 
-From `/home/rodrigo/code/zettel-box-ruby`:
+From the gem checkout:
 
 ```sh
 bundle install
@@ -101,7 +101,7 @@ Additional HTTP cases need fixtures or manual actions:
   failures and rate-limit conditions:** additional controlled server/transport
   fixtures. Unit tests cover these shapes; a passing mock is not live acceptance.
 
-From `/home/rodrigo/code/zettel-box`, Rodrigo also runs:
+Run the system checks manually from the server checkout:
 
 ```sh
 bin/rails test test/system/installation_acceptance_test.rb

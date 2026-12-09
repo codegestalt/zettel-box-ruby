@@ -1,7 +1,7 @@
 # Migrating to 0.2.0
 
-This release changes the package from `zettel_box` to **`zettel-box-ruby`** at
-Rodrigo's request. Replace the Gemfile entry and regenerate your application's
+This release changes the package from `zettel_box` to **`zettel-box-ruby`**.
+Replace the Gemfile entry and regenerate your application's
 lockfile. The require path stays `require "zettel_box"`; the namespace stays
 `ZettelBox`. Ruby 3.0 remains supported. No Rails dependency is introduced.
 

@@ -53,5 +53,5 @@ After pushing the tag, update the application's gem pin and lockfile, incorporat
 Subscribers coverage into `test/api`, update its published Ruby example and run
 `bin/rails test test/api test/integration/api/subscribers_test.rb` with disposable
 storage. Apply both server migrations before deployed acceptance, following the
-[HTTP acceptance guide](acceptance.md). Rodrigo runs the system checks listed
-in the [verification record](verification.md#awaiting-rodrigos-http-verification).
+[HTTP acceptance guide](acceptance.md). Run the system checks manually as listed
+in the [verification record](verification.md#pending-http-verification).

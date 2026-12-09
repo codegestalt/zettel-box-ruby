@@ -485,8 +485,8 @@ development lockfile across those environments. `public_suffix` is limited to
 6.x because 7.x requires Ruby 3.2. Runtime dependency resolution remains available
 to Ruby 3.0 consumers.
 
-Rodrigo runs the [disposable HTTP acceptance runner](docs/acceptance.md) and the
-Rails system tests. Unit stubs do not establish live server compatibility.
+Server compatibility checks include the [disposable HTTP acceptance runner](docs/acceptance.md)
+and Rails system tests. Unit stubs do not establish live server compatibility.
 
 ## License
 

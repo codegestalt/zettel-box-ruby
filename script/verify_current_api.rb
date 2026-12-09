@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Opt-in HTTP acceptance only. Rodrigo runs this against a disposable Node.
+# Manual, opt-in HTTP acceptance against a disposable Node.
 require "rbconfig"
 
 unless ENV["ZETTEL_BOX_DISPOSABLE_TEST"] == "1"

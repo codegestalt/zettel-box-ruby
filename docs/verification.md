@@ -4,7 +4,7 @@ Reviewed on 9 December 2026 for gem **1.1.4**:
 
 - Gem starting revision: `76ab1ba917d1995fba69c9eabff8730eb741428a` (`v0.2.0`).
   Package name, require path, Ruby 3.0 minimum and runtime dependencies are unchanged.
-- Server `/home/rodrigo/code/zettel-box`: HEAD
+- Server checkout (`zettel-box`): HEAD
   `3fa79db32d4cb51741b09a5f7ea4befeee03182f`, targeting application **1.1.4**.
   Subscribers is now committed in `fae61a52`; its sources match the earlier
   reviewed working tree byte for byte. The API boundary,
@@ -121,7 +121,7 @@ standard-library Subscribers example in `docs/api/guides.yml` with a tested gem
 example. Run `bin/rails test test/api test/integration/api/subscribers_test.rb`
 with disposable storage. Do not weaken assertions for the old gem.
 
-## Awaiting Rodrigo's HTTP verification
+## Pending HTTP verification
 
 No running Node was contacted and no Rails system test or installation probe
 was run. [The disposable HTTP runner](acceptance.md) now includes subscriber
@@ -141,7 +141,7 @@ From the gem checkout, after the documented setup:
 bundle exec ruby script/verify_current_api.rb
 ```
 
-Rodrigo's retained system checks, from the server checkout:
+Run the retained system checks manually from the server checkout:
 
 ```sh
 bin/rails test test/system/installation_acceptance_test.rb
