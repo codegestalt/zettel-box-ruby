@@ -10,6 +10,7 @@ module ZettelBox
       when :box then box?(payload["box"])
       when :zettel then document?(payload["zettel"])
       when :receipt then receipt?(payload["result"])
+      when :subscriber_signup then payload["result"].is_a?(Hash) && payload["result"]["accepted"] == true
       when :acquire_lease then lease?(payload["result"], expiry: true, token: true)
       when :renew_lease then lease?(payload["result"], expiry: true)
       when :release_lease then lease?(payload["result"])

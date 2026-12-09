@@ -1,5 +1,5 @@
 # frozen_string_literal: true
 
 module ZettelBox
-  VERSION = "0.2.0"
+  VERSION = "1.1.4"
 end

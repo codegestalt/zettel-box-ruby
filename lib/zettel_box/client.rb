@@ -28,6 +28,10 @@ module ZettelBox
       @attachments ||= Resources::Attachments.new(@connection, configuration)
     end
 
+    def subscribers
+      @subscribers ||= Resources::Subscribers.new(@connection, configuration)
+    end
+
     def authorizations
       @authorizations ||= Resources::Authorizations.new(@connection, configuration)
     end

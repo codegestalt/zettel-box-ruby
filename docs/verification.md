@@ -1,16 +1,30 @@
 # API inventory and verification
 
-Reviewed on 6 December 2026:
+Reviewed on 9 December 2026 for gem **1.1.4**:
 
-- Server `/home/rodrigo/code/zettel-box`:
-  `ca5191af58093bd0a30b4278702b1be3ceddd26d` (`v1.1.2`). Rechecked routes,
-  controllers and relevant domain services; no uncommitted API implementation
-  changes were present. The server's unrelated documentation edits were preserved.
-- Gem starting revision: `761ba20807d405559320fb09cbc1def4b249782c`.
-  Result: package `zettel-box-ruby`, version `0.2.0`; unchanged require path and
-  namespace. No commit, push or publication was performed.
-- Workspace Zettel.Box references could not be read because their connection
-  returned 401. Implementation used the local source and contract checks.
+- Gem starting revision: `76ab1ba917d1995fba69c9eabff8730eb741428a` (`v0.2.0`).
+  Package name, require path, Ruby 3.0 minimum and runtime dependencies are unchanged.
+- Server `/home/rodrigo/code/zettel-box`: HEAD
+  `3fa79db32d4cb51741b09a5f7ea4befeee03182f`, targeting application **1.1.4**.
+  Subscribers is now committed in `fae61a52`; its sources match the earlier
+  reviewed working tree byte for byte. The API boundary,
+  route, controller, credential model/service, permissions, Box storage and both
+  migrations were reviewed against the handoff and exercised as described below.
+- The relevant working-tree sources have SHA-256 fingerprint
+  `41f6a82414800c9f880d01ac3a6caab376cd6eb423ae7caf043a384231c7eb56`.
+  [server_contract.rb](../script/server_contract.rb) lists the files and computes
+  this fingerprint. It matched the shared source and the isolated test copy.
+  The HTTP runner requires both this fingerprint and the full revision as
+  operator attestations; neither is inferred from the remote API.
+- Gem release numbering now follows the application. The unpublished 0.3.0
+  preparation was renumbered to 1.1.4; this does not broaden the supported API.
+- The previous `ca5191af` (`v1.1.2`) review is historical content-API evidence,
+  **not Subscribers acceptance**. The runner now refuses that revision.
+- The designated project-guidance Box was unavailable through the connected
+  tools. This review used local implementation and tests.
+- The shared application pin and source were not changed by this gem work.
+  Its `v0.2.0` pin cannot call `subscribers`. The verification below preceded
+  the gem commit/tag; package publication remains a separate action.
 
 ## Routed operations
 
@@ -37,12 +51,14 @@ against their controllers and domain calls. No routes were added to the server.
 | `zettels.force_release_lease` | POST `Z/lease/force-release` | Covered; explicit validated reason |
 | `attachments.upload` | POST `Z/attachments` | Covered; actual Net::HTTP multipart wire encoding |
 | `attachments.download` | GET `Z/attachments/:attachment_uid` | Covered; binary/empty bytes and HTTP errors |
+| `subscribers.create` | POST `B/subscribers` | Covered; unchanged email only, accepted envelope, no preflight or POST retries |
 | `authorizations.start` | POST `/api/v1/auth/cli_sessions` | Covered; challenge/boolean, no bearer |
 | `authorizations.status` | GET `/api/v1/auth/cli_sessions/:id` | Covered; all four states, no bearer |
 | `authorizations.exchange` | POST `/api/v1/auth/cli_sessions/:id/exchange` | Covered; verifier, one attempt, no credential mutation |
 
 Box writes, Zettel deletion/trash recovery, search, history listing, attachment
 index/delete, sharing, Notes, comments and tasks are not routed API capabilities.
+Subscriber listing and deletion are owner browser operations, not gem API methods.
 Compatibility stubs fail locally; removed keywords raise argument errors.
 
 ## Gem validation
@@ -54,56 +70,83 @@ envelopes. The multipart test adapter runs Net::HTTP's actual public request
 encoder into an in-memory socket because WebMock intercepts before `set_form`
 serialization; it does not construct an independent multipart implementation.
 
-Default suite: **69 tests, 914 assertions, zero failures/errors/skips** on
-both Ruby **4.0.10** and Ruby **3.0.7**. The minimum-series run uses a disposable
-official Ruby container with Bundler 2.5.23 and Minitest 5.26.0, including a
-successful package build. The current environment uses Bundler 4.1.0/Minitest 5.27.0.
-CI includes both versions. Gemfile explicitly handles Minitest's incompatible
-Ruby requirements and pins `public_suffix` to Ruby-3.0-compatible 6.x.
-SecureRandom resolves to 0.3.2 on Ruby 3.0 and 0.4.1 on Ruby 4.
-CI pins Ubuntu 22.04/24.04 images following the
-[setup-ruby platform guidance](https://github.com/ruby/setup-ruby#supported-platforms).
-
-Validation commands:
+Focused Subscribers suite: **16 tests, 185 assertions**, zero failures/errors/skips.
+Full suite and package build were checked on Ruby **4.0.10** with Bundler
+4.1.0/Minitest 5.27.0 and in a disposable official Ruby **3.0.7** container with
+Bundler 2.5.23/Minitest 5.26.0. Final counts are recorded in the release notes.
+The Ruby matrix and dependency constraints are unchanged. Contrary to the prior
+record, this checkout contains no tracked CI workflow; these are local runs.
 
 ```sh
-bundle exec rake
+bundle exec ruby -Itest test/subscribers_test.rb
+bundle exec rake test
 bundle exec rake build
 ```
 
-The versioned package is `pkg/zettel-box-ruby-0.2.0.gem`. Source scripts,
-documentation links, diff whitespace and package contents are also checked.
-The pre-existing tracked `zettel_box-0.1.0.gem` is the historical package, not the
-new build. Publishing remains a separate action.
+The versioned package is `pkg/zettel-box-ruby-1.1.4.gem`. It includes the new
+resource, acceptance scripts and documentation. The tracked
+`zettel_box-0.1.0.gem` remains the historical package. Publishing is separate.
+
+## Rails route compatibility
+
+The built 1.1.4 gem was unpacked into a disposable `/tmp` directory. A separate
+copy of the server working tree selected that unpacked gem in its own Gemfile
+and lockfile; the shared checkout retained its `v0.2.0` pin. Test Node and Box
+storage was isolated with `ZETTEL_BOX_TEST_DATA` and `ZETTEL_BOX_DATA` pointing
+to that run's temporary data directory. No live installation was used.
+
+[Subscribers compatibility tests](../script/subscribers_compatibility_test.rb)
+reuse the server's `ApiGemTestCase::RackTransport` and `SubscriberSetup`. They
+issue actual subscriber-purpose credentials with a single Box scope through
+`Node::Auth::ApiCredentials.issue`. Every operation under test calls the public
+gem; only the socket boundary is replaced. Responses come from real Rails routes.
+
+The new tests plus existing `test/api` and
+`test/integration/api/subscribers_test.rb` passed: **26 tests, 202 assertions,
+zero failures/errors/skips** on Ruby 4.0.10. They establish normalization,
+duplicate preservation of UID and both timestamps, unchanged content timestamp,
+persistence after reopen, default/override Box selection, concealed denial of
+content reads/writes and other Boxes, 400 syntax errors, read-only denial,
+current ownership checks, expiry and revocation. The existing request tests
+also cover concurrent uniqueness. WebMock results alone establish none of those
+server invariants.
+
+This is Rails route compatibility, not a deployed HTTP/TLS test. It does not
+exercise a Node upgrade from an older database. The handoff's earlier full
+server-suite counts remain historical; the full server suite was not rerun here.
+
+After gem review/release, separately update the application's gem tag/lockfile,
+move the focused compatibility coverage into `test/api`, and replace its
+standard-library Subscribers example in `docs/api/guides.yml` with a tested gem
+example. Run `bin/rails test test/api test/integration/api/subscribers_test.rb`
+with disposable storage. Do not weaken assertions for the old gem.
 
 ## Awaiting Rodrigo's HTTP verification
 
-**No endpoint has been exercised against a running Node by this implementation
-session.** All live gem/server compatibility remains unverified until Rodrigo
-runs [the disposable runner](acceptance.md). Its required flows cover creation,
-31-Zettel pagination, lease/save/read, operation replay/conflicts, snapshot
-restore, upload/adoption/binary download, archive/unarchive and denied read-only
-writes. Additional fixture-dependent cases are listed in that guide, including
-Box pagination, revocation/membership removal, identity/scope, forced release,
-pre-auth approval/exchange and failure/rate-limit conditions.
+No running Node was contacted and no Rails system test or installation probe
+was run. [The disposable HTTP runner](acceptance.md) now includes subscriber
+acceptance/repeat requests and credential denials alongside its content flows.
+Because the response conceals row details, normalization and UID/timestamp
+preservation need the Rails compatibility tests or separate owner inspection;
+two equal HTTP envelopes do not prove them.
 
-The server contract checks and installation-probe source were read, not executed.
-The handoff's earlier passing server-check counts are historical evidence only;
-they are not gem test results from this implementation. Agents did not run Rails
-system tests, the acceptance runner or installation support probes.
+Before deployed acceptance, apply Node migration
+`20261209010000_add_api_credential_purpose` and Box migration
+`20261209010000_create_subscribers` through the normal upgrade workflow.
+Opening a Box does not migrate it. Use only disposable Boxes and credentials.
 
-Rodrigo's remaining commands, from `/home/rodrigo/code/zettel-box`:
+From the gem checkout, after the documented setup:
+
+```sh
+bundle exec ruby script/verify_current_api.rb
+```
+
+Rodrigo's retained system checks, from the server checkout:
 
 ```sh
 bin/rails test test/system/installation_acceptance_test.rb
 bin/rails test test/system/native_passkeys_test.rb -n test_native_api_through_existing_http_client
 ```
 
-From `/home/rodrigo/code/zettel-box-ruby`, with the documented disposable setup:
-
-```sh
-bundle exec ruby script/verify_current_api.rb
-```
-
-Before acceptance, recheck the actual Node's server revision and this inventory.
-The runner refuses another revision rather than silently expanding its protocol.
+These retained system checks cover the server and bundled client, not the new
+Subscribers gem method. They complement the checks above.

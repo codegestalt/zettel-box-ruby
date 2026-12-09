@@ -17,7 +17,7 @@ module ZettelBox
       private
 
       def box_path(box_slug)
-        slug = box_slug || @configuration.box_slug
+        slug = box_slug.nil? ? @configuration.box_slug : box_slug
         raise ArgumentError, "missing box_slug: supply it per call or configure a default" if slug.nil?
         "/boxes/#{Validation.segment!(slug, :box_slug)}"
       end

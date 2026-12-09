@@ -17,22 +17,28 @@ unless ARGV == ["--worker"]
 end
 
 require_relative "../lib/zettel_box"
+require_relative "server_contract"
 require "digest"
 require "securerandom"
 require "stringio"
 
 class CurrentApiAcceptance
   class Failure < StandardError; end
-  SERVER_REVISION = "ca5191af58093bd0a30b4278702b1be3ceddd26d"
+  SERVER_REVISION = ServerContract::REVISION
 
   def initialize
     unless ENV.fetch("ZETTEL_BOX_SERVER_REVISION") == SERVER_REVISION
       abort "Server revision differs from the reviewed API inventory. Recheck routes/controllers and update the acceptance contract before proceeding."
     end
+    unless ENV.fetch("ZETTEL_BOX_SERVER_CONTRACT_SHA256") == ServerContract::SHA256
+      abort "Server source fingerprint differs from the reviewed Subscribers sources. Recheck the implementation and migrations before updating the acceptance contract."
+    end
     options = { base_url: ENV.fetch("ZETTEL_BOX_BASE_URL"), box_slug: ENV.fetch("ZETTEL_BOX_BOX_SLUG"), retries: 0 }
     @writer = ZettelBox::Client.new(**options, token: ENV.fetch("ZETTEL_BOX_API_TOKEN"))
     @reader = ZettelBox::Client.new(**options, token: ENV.fetch("ZETTEL_BOX_READ_ONLY_API_TOKEN"))
-    check(@writer.configuration.token != @reader.configuration.token, "Use distinct writable and read-only credentials")
+    @signup = ZettelBox::Client.new(**options, token: ENV.fetch("ZETTEL_BOX_SUBSCRIBER_TOKEN"))
+    check([@writer, @reader, @signup].map { |client| client.configuration.token }.uniq.length == 3,
+      "Use distinct writable, read-only and subscriber-purpose credentials")
     @checks = 0
   end
 
@@ -120,12 +126,30 @@ class CurrentApiAcceptance
     call { @writer.zettels.unarchive(slug: slug, operation_uid: SecureRandom.uuid, expected_lock_version: archived.fetch("lock_version")) }
     check(call { @writer.zettels.find(slug: slug) }.fetch("zettel").fetch("archived_at").nil?, "Unarchive must clear archive state")
     pass("lease release, archive, archived-edit conflict and DELETE unarchive")
+    verify_subscribers(slug)
     puts "Passed #{@checks} acceptance groups against server #{SERVER_REVISION[0, 8]} with zettel-box-ruby #{ZettelBox::VERSION}."
-    puts "Retained 31 test Zettels and one adopted attachment in the dedicated Box. No cleanup API exists."
+    puts "Retained 31 test Zettels, one adopted attachment and a subscriber signup in the dedicated Box."
+    puts "Verify the normalized subscriber and unchanged UID/timestamps separately; the API deliberately returns only acceptance."
     puts "Box pagination, identity, forced release, pre-auth approval/exchange, revocation and membership-removal HTTP checks require separate fixtures/manual verification."
   end
 
   private
+
+  def verify_subscribers(slug)
+    accepted = { "result" => { "accepted" => true } }
+    check(call { @signup.subscribers.create(email: "  Ruby-Acceptance@Example.TEST  ") } == accepted,
+      "Expected subscriber acceptance")
+    check(call { @signup.subscribers.create(email: "ruby-acceptance@example.test", box_slug: @signup.configuration.box_slug) } == accepted,
+      "Expected the same acceptance for a deliberate repeat")
+    [-> { @signup.identity }, -> { @signup.boxes.list },
+      -> { @signup.boxes.find(slug: @signup.configuration.box_slug) },
+      -> { @signup.zettels.list }, -> { @signup.zettels.find(slug: slug) },
+      -> { @signup.zettels.create(title: "Signup credential must not create content", operation_uid: SecureRandom.uuid) },
+      -> { @reader.subscribers.create(email: "denied@example.test") }].each do |operation|
+      expect_error(ZettelBox::NotFoundError, status: 404, code: "not_found", &operation)
+    end
+    pass("subscriber acceptance, deliberate repeat and restricted credential denials")
+  end
 
   def call
     sleep 0.65 # Avoid aggressive requests; retries remain disabled.

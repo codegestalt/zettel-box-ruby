@@ -4,19 +4,25 @@ A small Ruby wrapper for the Zettel.Box HTTP API under `/api/v1`, independent of
 Rails. Package name: **`zettel-box-ruby`**. Require path: `zettel_box`. Namespace:
 `ZettelBox`. Ruby 3.0 or newer.
 
-Version 0.2.0 is a breaking contract update. See [migration notes](docs/migration-0.2.md).
-The implemented API was checked against server `ca5191af` (`v1.1.2`); see the
-[endpoint inventory and verification record](docs/verification.md).
+Gem releases now follow the main application's version numbers. Version 1.1.4
+targets Zettel.Box 1.1.4 and adds create-only subscriber signups. Matching numbers
+identify the intended pairing; the supported API and verification are documented
+separately. The previous released gem was 0.2.0. Upgrading from 0.1.x still
+requires the [0.2 migration notes](docs/migration-0.2.md). Subscribers requires
+the server's new implementation and both migrations; it is not in `v1.1.2`.
+See the [endpoint inventory and verification record](docs/verification.md)
+for the exact reviewed server sources and remaining HTTP acceptance.
+The [1.1.4 release notes](docs/release-1.1.4.md) summarize changes and checks.
 
 ## Installation and Node selection
 
 ```ruby
-gem "zettel-box-ruby", "~> 0.2.0"
+gem "zettel-box-ruby", "~> 1.1.4"
 ```
 
 Until this version is published, use a local checkout with
 `gem "zettel-box-ruby", path: "/path/to/zettel-box-ruby"`, or install the built
-`zettel-box-ruby-0.2.0.gem`. Then:
+`zettel-box-ruby-1.1.4.gem`. Then:
 
 ```ruby
 require "zettel_box"
@@ -200,7 +206,7 @@ operation can still replay its receipt; an unaccepted save may instead conflict
 and needs explicit resolution. A `ServerError` or malformed successful receipt
 can also leave a write outcome uncertain. No POST/DELETE is retried automatically.
 
-Writes return receipts, not documents:
+Zettel writes return receipts, not documents:
 
 ```json
 {"result":{"status":"saved","snapshot_uid":"00000000-0000-0000-0000-000000000002","lock_version":1,"zettel_slug":"zExample"}}
@@ -291,6 +297,68 @@ closed by the wrapper. For a deliberate retry, rewind/reopen it and reuse the
 same bytes, filename, checksum and operation UUID. Downloads return a binary
 String, including empty files; they never parse JSON or choose a local destination.
 The portable path is not a public URL. There is no attachment index/delete API.
+
+## Subscriber signups
+
+Submit an email from your backend after your application's confirmation flow
+completes:
+
+```ruby
+client = ZettelBox::Client.new(
+  base_url: ENV.fetch("ZETTEL_BOX_BASE_URL"),
+  token: ENV.fetch("ZETTEL_BOX_SUBSCRIBER_TOKEN"),
+  box_slug: ENV.fetch("ZETTEL_BOX_BOX_SLUG")
+)
+
+response = client.subscribers.create(email: "person@example.test")
+response.fetch("result").fetch("accepted") # => true
+client.subscribers.create(email: "person@example.test", box_slug: "bOther")
+```
+
+Create the recommended credential in **My settings → API credentials**, with
+purpose **Create subscribers only**, selecting exactly one Box you own. Keep
+the copy-once token on the consuming server. It uses the existing `token:`
+option, expires after 90 days and can be revoked. There is no client purpose
+option, discovery request or new authentication flow; browser authorization
+below does not issue this purpose. An existing writable content credential of
+the current owner also works; read-only credentials and ordinary Box writers
+cannot create subscribers. Per-call Box overrides still require server authority.
+
+The method makes one authenticated `POST /api/v1/boxes/:box_slug/subscribers`
+with only `email`. It sends your original nonblank String unchanged. The server
+trims whitespace, lowercases and validates the email, limits its normalized
+length to 254 characters, and rejects raw strings over 1,024 bytes. Syntax and
+length failures return 400/`invalid_request` (`BadRequestError`), not 422.
+
+New and existing normalized addresses both return HTTP 200 with
+`{"result":{"accepted":true}}`. The gem returns that entire envelope with
+string keys, preserving additional fields. Acceptance does not reveal whether
+a row was created. There is no subscriber ID, email, timestamp, operation UUID,
+lease, version or content receipt in this contract. Signups grant no content
+access and do not update the Box's content timestamp. This resource exposes
+only `create`; owners list and permanently delete subscribers in Box Settings.
+
+Client construction and `client.subscribers` make no requests. A signup-only
+credential receives concealed 404s for identity, Box and Zettel reads, so
+**`bin/test_connection` cannot validate it**. That utility remains a read-only
+content check. Do not preflight signup with a content read.
+
+No POST is retried automatically, even with `retries: 2`. After an uncertain
+timeout, deliberately repeating the same email/Box request preserves the
+existing row's UID and timestamps while it exists. If the owner deletes it,
+a later signup can create a new row. Confirmation, delivery, retry scheduling
+and user-facing messages belong to your application.
+
+The existing error decoder applies: 401/`unauthorized` for invalid, expired or
+revoked credentials; 404/`not_found` for wrong scope or insufficient current
+authority; 429/`rate_limited` for the shared write budget; and
+503/`unavailable` for temporary availability failures. Errors retain `status`,
+`code` and optional `retry_after`; a Retry-After header is not guaranteed.
+
+Before using a deployed Node, apply Node migration
+`20261209010000_add_api_credential_purpose` and Box migration
+`20261209010000_create_subscribers` through the normal upgrade workflow.
+Opening a Box does not migrate it.
 
 ## Client authorization without a credential
 
@@ -395,11 +463,11 @@ filters, cache keywords and old Markdown/YAML write keywords raise argument erro
 ```sh
 bundle install
 bundle exec rake                # Default unit suite; all real networking disabled.
-bundle exec rake build          # pkg/zettel-box-ruby-0.2.0.gem
+bundle exec rake build          # pkg/zettel-box-ruby-1.1.4.gem
 bundle exec ruby bin/test_connection # Opt-in read-only check using the three explicit env vars.
 ```
 
-CI tests Ruby 3.0.7 with Bundler 2.5.23/Minitest 5.26.0 and Ruby 4.0.10 with
+The supported test matrix is Ruby 3.0.7 with Bundler 2.5.23/Minitest 5.26.0 and Ruby 4.0.10 with
 Bundler 4.1.0/Minitest 5.27.0. Minitest's Ruby requirements prevent one version
 from covering both. `bundle install` re-resolves that development dependency and
 any incompatible bundled-gem versions when switching Ruby; do not freeze the

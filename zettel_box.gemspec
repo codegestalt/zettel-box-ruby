@@ -18,7 +18,7 @@ Gem::Specification.new do |spec|
   spec.metadata["homepage_uri"] = spec.homepage
   spec.metadata["source_code_uri"] = spec.homepage
 
-  spec.files = Dir.glob("lib/**/*.rb") + Dir.glob("docs/*.md") + %w[README.md LICENSE.txt bin/test_connection script/verify_current_api.rb]
+  spec.files = Dir.glob("lib/**/*.rb") + Dir.glob("docs/*.md") + Dir.glob("script/**/*.rb") + %w[README.md LICENSE.txt bin/test_connection]
   spec.require_paths = ["lib"]
 
   spec.add_dependency "net-http", ">= 0.1", "< 1"

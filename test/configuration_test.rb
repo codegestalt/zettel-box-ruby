@@ -4,7 +4,7 @@ require_relative "test_helper"
 
 class ConfigurationTest < ApiTest
   def test_version_and_package_name
-    assert_equal "0.2.0", ZettelBox::VERSION
+    assert_equal "1.1.4", ZettelBox::VERSION
     assert_equal "zettel-box-ruby", Gem::Specification.load(File.expand_path("../zettel_box.gemspec", __dir__)).name
   end
 

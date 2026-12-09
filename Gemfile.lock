@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    zettel-box-ruby (0.2.0)
+    zettel-box-ruby (1.1.4)
       base64 (>= 0.1, < 1)
       json (>= 2.5, < 4)
       net-http (>= 0.1, < 1)
@@ -103,7 +103,7 @@ CHECKSUMS
   tsort (0.2.0) sha256=9650a793f6859a43b6641671278f79cfead60ac714148aabe4e3f0060480089f
   uri (1.1.2) sha256=89292e98eabbef6248b0a0ed5e7e398e152f83f17560023a6d94a7f492b169fb
   webmock (3.26.2) sha256=774556f2ea6371846cca68c01769b2eac0d134492d21f6d0ab5dd643965a4c90
-  zettel-box-ruby (0.2.0)
+  zettel-box-ruby (1.1.4)
 
 BUNDLED WITH
   4.1.0

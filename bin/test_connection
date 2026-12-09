@@ -1,6 +1,8 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+# Read-only content check. Subscriber-purpose credentials cannot use these reads.
+
 require "bundler/setup"
 require_relative "../lib/zettel_box"
 
