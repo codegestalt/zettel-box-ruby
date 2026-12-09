@@ -16,13 +16,23 @@ The [1.1.4 release notes](docs/release-1.1.4.md) summarize changes and checks.
 
 ## Installation and Node selection
 
+Add the tagged Git dependency to your application's `Gemfile`:
+
 ```ruby
-gem "zettel-box-ruby", "~> 1.1.4"
+gem "zettel-box-ruby",
+  git: "https://github.com/codegestalt/zettel-box-ruby.git",
+  tag: "v1.1.4",
+  require: "zettel_box"
 ```
 
-Until this version is published, use a local checkout with
-`gem "zettel-box-ruby", path: "/path/to/zettel-box-ruby"`, or install the built
-`zettel-box-ruby-1.1.4.gem`. Then:
+Run `bundle install`. Bundler installs the tagged source directly from GitHub;
+RubyGems publication is not required. Commit your application's `Gemfile.lock`
+to retain the resolved revision.
+
+The `require:` option names the Ruby file to load, since the package name and
+require path differ. Rails loads it automatically through Bundler, so no extra
+`require` is needed in Rails application code. For a standalone Ruby script,
+load the library explicitly and run the script with `bundle exec ruby`:
 
 ```ruby
 require "zettel_box"

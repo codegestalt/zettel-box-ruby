@@ -45,10 +45,11 @@ bin/rails test /path/to/zettel-box-ruby/script/subscribers_compatibility_test.rb
 
 ## Separate follow-up actions
 
-Release tag: `v1.1.4`. Commit, tagging and pushing are authorized; GitHub and
-RubyGems publication remain separate follow-up actions. The validation above
-was completed before committing and tagging.
-After publication, update the application's gem pin and lockfile, incorporate the
+Source release tag: `v1.1.4`. Applications can install this tag directly from
+GitHub using the [documented Gemfile entry](../README.md#installation-and-node-selection).
+A GitHub Release page and RubyGems publication are optional separate actions.
+The validation above was completed before committing and tagging.
+After pushing the tag, update the application's gem pin and lockfile, incorporate the
 Subscribers coverage into `test/api`, update its published Ruby example and run
 `bin/rails test test/api test/integration/api/subscribers_test.rb` with disposable
 storage. Apply both server migrations before deployed acceptance, following the
